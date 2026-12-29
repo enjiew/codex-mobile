@@ -31,6 +31,14 @@ func macControl(args ...string) (string, error) {
 }
 
 func (g *gateway) launchProfile(action string) launchReport {
+	if runtime.GOOS == "linux" {
+		return launchReport{
+			Enabled: true,
+			Active:  true,
+			Ready:   true,
+			Message: "Linux 模式已就绪：网关直连本机 ~/.codex/app-server-control/app-server-control.sock，无需桌面共享启动包装。",
+		}
+	}
 	if runtime.GOOS != "darwin" {
 		return launchReport{Message: "仅支持 macOS 图形登录会话"}
 	}

@@ -11,6 +11,9 @@ import (
 // when the application closes and reopens between consecutive checks.
 func socketSet(dir string) string {
 	paths, _ := filepath.Glob(filepath.Join(dir, "run", "run-*", "rpc.sock"))
+	if allowControlDaemon {
+		paths = append(paths, filepath.Join(filepath.Dir(dir), ".codex", "app-server-control", "app-server-control.sock"))
+	}
 	var valid []string
 	for _, p := range paths {
 		if target, err := privateSocket(p); err == nil {

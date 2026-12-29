@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build darwin
 
 package main
 
@@ -18,6 +18,7 @@ import (
 )
 
 const windowsHost = false
+const allowControlDaemon = false
 
 func pruneDesktopRuns(string) {}
 

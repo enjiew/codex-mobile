@@ -18,6 +18,7 @@ import (
 )
 
 const windowsHost = true
+const allowControlDaemon = false
 const restartHint = "。请在保存工作后完全退出 Windows 桌面客户端，再重新打开。"
 const unconfirmedBackend = "已连接 App Server，尚未确认 Windows 桌面是否使用它"
 

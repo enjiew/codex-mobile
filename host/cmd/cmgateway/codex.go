@@ -429,8 +429,9 @@ func (g *gateway) probeOverviewPath(path string, isControl bool) overviewProbeRe
 	if g.probeSocket != nil {
 		return g.probeSocket(path, isControl)
 	}
+	controlOnly := isControl && !allowControlDaemon
 	maxAttempts := 1
-	if !isControl {
+	if !controlOnly {
 		maxAttempts = 2
 	}
 	for attempt := 0; attempt < maxAttempts; attempt++ {
@@ -438,7 +439,7 @@ func (g *gateway) probeOverviewPath(path string, isControl bool) overviewProbeRe
 		c, err := dial(path)
 		dialDur := time.Since(dialStart)
 		if err != nil {
-			if !isControl && isTimeoutErr(err) {
+			if !controlOnly && isTimeoutErr(err) {
 				return overviewProbeResult{transientErr: true}
 			}
 			return overviewProbeResult{}
@@ -457,10 +458,11 @@ func (g *gateway) probeOverviewRPC(c *rpc, path string, isControl bool) (overvie
 }
 
 func (g *gateway) probeOverviewRPCWithDial(c *rpc, path string, isControl bool, dialDur time.Duration) (overviewProbeResult, bool) {
+	controlOnly := isControl && !allowControlDaemon
 	probeStart := time.Now()
 	account, accErr := c.readAccountKey()
 	if accErr != nil {
-		return overviewProbeResult{transientErr: !isControl}, false
+		return overviewProbeResult{transientErr: !controlOnly}, false
 	}
 	c.watchingAccount = true
 	projStart := time.Now()
@@ -468,9 +470,9 @@ func (g *gateway) probeOverviewRPCWithDial(c *rpc, path string, isControl bool, 
 	projDur := time.Since(projStart)
 	if err != nil {
 		if c.accountStale {
-			return overviewProbeResult{}, !isControl
+			return overviewProbeResult{}, !controlOnly
 		}
-		return overviewProbeResult{transientErr: !isControl}, false
+		return overviewProbeResult{transientErr: !controlOnly}, false
 	}
 	normalizeRoots(projects)
 	threadsStart := time.Now()
@@ -478,23 +480,23 @@ func (g *gateway) probeOverviewRPCWithDial(c *rpc, path string, isControl bool, 
 	threadsDur := time.Since(threadsStart)
 	if err != nil {
 		if c.accountStale {
-			return overviewProbeResult{}, !isControl
+			return overviewProbeResult{}, !controlOnly
 		}
-		return overviewProbeResult{transientErr: !isControl}, false
+		return overviewProbeResult{transientErr: !controlOnly}, false
 	}
 	confirmedCore, accErr := c.readAccountKey()
 	if c.accountStale {
-		return overviewProbeResult{}, !isControl
+		return overviewProbeResult{}, !controlOnly
 	}
 	if accErr != nil {
-		return overviewProbeResult{transientErr: !isControl}, false
+		return overviewProbeResult{transientErr: !controlOnly}, false
 	}
 	if confirmedCore != account {
-		return overviewProbeResult{}, !isControl
+		return overviewProbeResult{}, !controlOnly
 	}
 
 	desktop := false
-	if !isControl {
+	if !controlOnly {
 		var peerErr error
 		desktop, peerErr = verifyDesktopPeer(c.pid, g.dir)
 		if peerErr != nil {
@@ -542,7 +544,7 @@ func (g *gateway) probeOverviewRPCWithDial(c *rpc, path string, isControl bool, 
 		enrichDur = time.Since(enrichStart)
 		if c.accountStale || (afterErr == nil && confirmedAfter != account) {
 			g.invalidateOverviewAux()
-			return overviewProbeResult{}, !isControl
+			return overviewProbeResult{}, !controlOnly
 		}
 		if afterErr == nil {
 			chats = enrichedChats
@@ -708,6 +710,9 @@ func (ov Overview) describe() string {
 		return unconfirmedBackend
 	}
 	label := fmt.Sprintf("共享桌面 · App Server PID %d", ov.pid)
+	if runtime.GOOS == "linux" {
+		label = fmt.Sprintf("Linux 本机 Codex · App Server PID %d", ov.pid)
+	}
 	c, err := dial(ov.endpoint)
 	if err != nil {
 		return label + " · 暂时无法核对工具"
