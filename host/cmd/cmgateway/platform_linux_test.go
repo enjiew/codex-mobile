@@ -74,3 +74,16 @@ func TestLinuxAllowControlDaemonAndLaunchProfile(t *testing.T) {
 		t.Fatalf("unexpected linux launchProfile report: %+v", report)
 	}
 }
+
+func TestLoopbackListenAddrValidation(t *testing.T) {
+	for _, ok := range []string{"127.0.0.1:47358", "[::1]:47358", "localhost:47358"} {
+		if !isLoopbackListenAddr(ok) {
+			t.Fatalf("expected loopback addr valid: %s", ok)
+		}
+	}
+	for _, bad := range []string{"0.0.0.0:47358", "192.168.5.5:47358", ":47358", "127.0.0.1", ""} {
+		if isLoopbackListenAddr(bad) {
+			t.Fatalf("expected non-loopback/invalid addr rejected: %s", bad)
+		}
+	}
+}

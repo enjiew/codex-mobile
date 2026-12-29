@@ -223,7 +223,67 @@ func (g *gateway) newRelayHTTPServer() *http.Server {
 	}
 }
 
+func isLoopbackListenAddr(addr string) bool {
+	host, portStr, err := net.SplitHostPort(strings.TrimSpace(addr))
+	if err != nil || portStr == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (g *gateway) startDirectE2EE(ctx context.Context) bool {
+	directURL := strings.TrimRight(strings.TrimSpace(os.Getenv("MODEX_DIRECT_PUBLIC_URL")), "/")
+	if directURL == "" {
+		return false
+	}
+	if !strings.HasPrefix(strings.ToLower(directURL), "https://") {
+		log.Printf("direct-e2ee: invalid MODEX_DIRECT_PUBLIC_URL (must start with https://)")
+		return false
+	}
+	if g.e2eeID == nil {
+		log.Printf("direct-e2ee: e2ee identity unavailable")
+		return false
+	}
+	listenAddr := strings.TrimSpace(os.Getenv("MODEX_DIRECT_LISTEN"))
+	if listenAddr == "" {
+		listenAddr = "127.0.0.1:47358"
+	}
+	if !isLoopbackListenAddr(listenAddr) {
+		log.Printf("direct-e2ee: refusing non-loopback MODEX_DIRECT_LISTEN=%q", listenAddr)
+		return false
+	}
+	ln, err := net.Listen("tcp", listenAddr)
+	if err != nil {
+		log.Printf("direct-e2ee: listen %s failed: %v", listenAddr, err)
+		return false
+	}
+	g.relayMu.Lock()
+	g.relayURLOverride = directURL
+	g.relayMu.Unlock()
+
+	srv := g.newRelayHTTPServer()
+	stopWatch := context.AfterFunc(ctx, func() {
+		_ = srv.Close()
+		_ = ln.Close()
+	})
+	log.Printf("direct-e2ee: listening on %s for %s (third-party relay bypassed)", ln.Addr().String(), directURL)
+	go func() {
+		defer stopWatch()
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
+			log.Printf("direct-e2ee: http server stopped: %v", err)
+		}
+	}()
+	return true
+}
+
 func (g *gateway) startRelay(ctx context.Context) {
+	if g.startDirectE2EE(ctx) {
+		return
+	}
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("MODEX_RELAY_DISABLE")), "1") ||
 		strings.EqualFold(strings.TrimSpace(os.Getenv("MODEX_RELAY_DISABLE")), "true") {
 		return
